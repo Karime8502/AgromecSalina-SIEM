@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ficha de Activos — AgromecSalina S.A.S.</title>
+<meta name="description" content="Inventario de 6 activos tecnológicos críticos de AgromecSalina S.A.S. con vulnerabilidades y riesgos de seguridad.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .page-hero {
+    padding: 44px 0 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap;
+  }
+  .page-hero h1 { font-family: var(--display); font-weight: 700; font-size: 28px; letter-spacing: -.03em }
+  .page-hero p  { font-size: 13px; color: var(--ink-dim); margin-top: 4px; max-width: 560px }
+
+  /* ── Infraestructura banner ───────────────────────────── */
+  .infra-banner {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr));
+    gap: 10px; margin-bottom: 32px;
+  }
+  .infra-item {
+    background: var(--panel); border: 1px solid var(--stroke);
+    border-radius: var(--r-sm); padding: 14px 16px;
+    display: flex; align-items: flex-start; gap: 10px;
+  }
+  .infra-item .ii-icon { font-size: 20px; flex: none; margin-top: 1px }
+  .infra-item .ii-lbl  { font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-mut); margin-bottom: 4px }
+  .infra-item .ii-val  { font-size: 12px; color: var(--ink); line-height: 1.45 }
+
+  /* ── Activos grid ─────────────────────────────────────── */
+  .activos-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(310px,1fr));
+    gap: 16px; margin-bottom: 32px;
+  }
+
+  .activo-card {
+    background: var(--panel); border: 1px solid var(--stroke);
+    border-radius: var(--r); padding: 0; overflow: hidden;
+    cursor: pointer; transition: var(--transition);
+    position: relative;
+  }
+  .activo-card::before {
+    content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+    background: var(--ac, var(--green));
+    box-shadow: 0 0 12px var(--ac, var(--green));
+  }
+  .activo-card:hover {
+    border-color: var(--stroke-2);
+    transform: translateY(-4px);
+    box-shadow: 0 20px 40px -24px rgba(0,0,0,.7);
+  }
+  .activo-card.selected {
+    border-color: var(--ac, var(--green));
+    box-shadow: 0 0 0 1px var(--ac, var(--green)), 0 20px 40px -24px var(--ac, var(--green));
+  }
+  .ac-body { padding: 18px 18px 18px 22px }
+  .ac-top  { display: flex; align-items: center; gap: 12px; margin-bottom: 14px }
+  .ac-icon {
+    width: 46px; height: 46px; border-radius: 12px; flex: none;
+    display: grid; place-items: center; font-size: 22px;
+    background: color-mix(in srgb, var(--ac, var(--green)) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ac, var(--green)) 35%, transparent);
+  }
+  .ac-name { font-family: var(--display); font-weight: 600; font-size: 15px }
+  .ac-type { font-family: var(--mono); font-size: 10px; color: var(--ink-mut); margin-top: 2px }
+
+  .ac-specs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;
+  }
+  .ac-spec .lbl { font-family: var(--mono); font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-mut) }
+  .ac-spec .val { font-size: 11.5px; color: var(--ink); margin-top: 2px }
+
+  .ac-vuln {
+    background: rgba(255,111,111,.07); border: 1px solid rgba(255,111,111,.2);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 14px;
+  }
+  .ac-vuln .lbl { font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: var(--red); margin-bottom: 4px }
+  .ac-vuln .val { font-size: 11.5px; color: var(--ink-dim); line-height: 1.4 }
+
+  .ac-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  .riesgo { font-family: var(--mono); font-size: 9.5px; font-weight: 700; padding: 3px 9px; border-radius: 6px }
+  .riesgo-alto  { background: rgba(255,111,111,.15); color: var(--red) }
+  .riesgo-medio { background: rgba(255,197,77,.15);  color: var(--gold) }
+  .riesgo-bajo  { background: rgba(52,224,161,.15);  color: var(--green) }
+  .ac-escenario { font-size: 10.5px; color: var(--ink-mut); font-family: var(--mono) }
+
+  /* ── Modal de activo ─────────────────────────────────── */
+  .modal-activo-header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px }
+  .modal-activo-icon {
+    width: 56px; height: 56px; border-radius: 14px; flex: none;
+    display: grid; place-items: center; font-size: 28px;
+    background: color-mix(in srgb, var(--mac) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--mac) 38%, transparent);
+  }
+  .modal-activo-title { font-family: var(--display); font-weight: 700; font-size: 20px }
+  .modal-activo-sub   { font-size: 12px; color: var(--ink-dim); margin-top: 3px }
+
+  .modal-specs-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px;
+  }
+  .ms-item { background: rgba(255,255,255,.03); border: 1px solid var(--stroke); border-radius: 9px; padding: 10px 12px }
+  .ms-item .lbl { font-family: var(--mono); font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-mut); margin-bottom: 4px }
+  .ms-item .val { font-size: 12px; color: var(--ink) }
+
+  .modal-detalles { margin-bottom: 18px }
+  .modal-detalles .md-title { font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--red); margin-bottom: 10px }
+  .modal-detalles ul { list-style: none; display: flex; flex-direction: column; gap: 7px }
+  .modal-detalles li { display: flex; align-items: flex-start; gap: 9px; font-size: 12.5px; color: var(--ink-dim); line-height: 1.4 }
+  .modal-detalles li::before { content: "⚠"; flex: none; color: var(--gold) }
+
+  .modal-iso { background: rgba(90,166,255,.07); border: 1px solid rgba(90,166,255,.2); border-radius: 9px; padding: 12px 14px }
+  .modal-iso .lbl { font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: var(--blue); margin-bottom: 4px }
+  .modal-iso .val { font-size: 12px; color: var(--ink-dim) }
+
+  /* ── Bottom bar ───────────────────────────────────────── */
+  .bottom-bar {
+    position: sticky; bottom: 0;
+    background: linear-gradient(0deg, rgba(7,10,16,.95), rgba(7,10,16,.7));
+    border-top: 1px solid var(--stroke); backdrop-filter: blur(16px);
+    padding: 14px 0;
+  }
+  .bottom-bar-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap }
+  .bb-info { font-size: 12px; color: var(--ink-dim) }
+  .bb-info strong { color: var(--ink) }
+
+  /* ── Escenario preview chips ──────────────────────────── */
+  .escenario-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; margin-bottom: 32px }
+  .esc-chip {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--panel); border: 1px solid var(--stroke);
+    border-radius: var(--r-sm); padding: 10px 14px;
+    font-size: 12px; color: var(--ink-dim);
+    position: relative; overflow: hidden;
+  }
+  .esc-chip::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--ec, var(--green)) }
+  .esc-chip .ec-num { font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: var(--ec, var(--green)) }
+</style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <div class="wrap nav-inner">
+    <a href="index.html" class="nav-brand">
+      <div class="nav-glyph">🌾</div>
+      <div>
+        <div class="nav-title">AgromecSalina SIEM</div>
+        <div class="nav-sub">Simulador Pedagógico de Ciberseguridad</div>
+      </div>
+    </a>
+    <div class="nav-spacer"></div>
+    <div class="nav-steps">
+      <a href="index.html"     class="nav-step"><span class="sn">01</span> Empresa</a>
+      <a href="ficha.html"     class="nav-step active"><span class="sn">02</span> Activos</a>
+      <a href="simulador.html" class="nav-step"><span class="sn">03</span> SIEM</a>
+      <a href="reporte.html"   class="nav-step"><span class="sn">04</span> Reporte</a>
+    </div>
+    <div class="nav-clock" id="clock">00:00:00</div>
+  </div>
+</nav>
+
+<div class="wrap">
+  <!-- Header -->
+  <div class="page-hero anim-rise">
+    <div>
+      <h1>Inventario de Activos</h1>
+      <p>6 activos tecnológicos críticos levantados para AgromecSalina S.A.S. — haz clic en cada activo para ver su análisis de vulnerabilidades.</p>
+    </div>
+    <div class="pill" style="--pc:var(--red)">
+      <span class="dot"></span>
+      6 vulnerabilidades detectadas
+    </div>
+  </div>
+
+  <!-- Infraestructura -->
+  <div class="infra-banner anim-rise" style="animation-delay:.1s">
+    <div class="infra-item">
+      <div class="ii-icon">🖥️</div>
+      <div>
+        <div class="ii-lbl">Oficina</div>
+        <div class="ii-val">3 PCs Win 10/11 + 1 portátil gerente</div>
+      </div>
+    </div>
+    <div class="infra-item">
+      <div class="ii-icon">🔧</div>
+      <div>
+        <div class="ii-lbl">Taller</div>
+        <div class="ii-val">2 portátiles diagnóstico + 2 tabletas Android</div>
+      </div>
+    </div>
+    <div class="infra-item">
+      <div class="ii-icon">🖧</div>
+      <div>
+        <div class="ii-lbl">Red</div>
+        <div class="ii-val">Red plana · Sin VLANs · Switch no administrable</div>
+      </div>
+    </div>
+    <div class="infra-item">
+      <div class="ii-icon">☁️</div>
+      <div>
+        <div class="ii-lbl">Servidor</div>
+        <div class="ii-val">Windows Server 2019 Essentials</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Escenarios que verán -->
+  <div class="card-h" style="--accent:var(--blue)">📋 Escenarios de ataque disponibles</div>
+  <div class="escenario-chips anim-rise" style="animation-delay:.15s">
+    <div class="esc-chip" style="--ec:var(--red)">
+      <span class="ec-num">ESC 01</span>
+      📡 Fuerza bruta al Wi-Fi — clave "agromec2020"
+    </div>
+    <div class="esc-chip" style="--ec:var(--gold)">
+      <span class="ec-num">ESC 02</span>
+      🔌 Malware USB · propagación por red plana
+    </div>
+    <div class="esc-chip" style="--ec:var(--violet)">
+      <span class="ec-num">ESC 03</span>
+      🔐 Sesión TeamViewer desde Miami, EE.UU.
+    </div>
+  </div>
+
+  <!-- Grid de activos -->
+  <div class="activos-grid" id="activos-grid"></div>
+
+</div><!-- /wrap -->
+
+<!-- Bottom bar -->
+<div class="bottom-bar">
+  <div class="wrap bottom-bar-inner">
+    <div class="bb-info">
+      <strong id="activos-vistos">0</strong> de 6 activos revisados
+      — haz clic en las tarjetas para explorar cada vulnerabilidad
+    </div>
+    <a href="simulador.html" class="btn btn-primary" id="btn-siem">
+      Iniciar Simulador SIEM →
+    </a>
+  </div>
+</div>
+
+<!-- Modal de activo -->
+<div class="modal-overlay hidden" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="modal-box" id="modal-box">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast-container"></div>
+
+<script src="js/data.js"></script>
+<script>
+  // Reloj
+  function tick(){ document.getElementById('clock').textContent = new Date().toTimeString().slice(0,8) }
+  tick(); setInterval(tick,1000);
+
+  // Toast
+  function showToast(title,msg,color='var(--green)',icon='🛡️',duration=4000){
+    const c=document.getElementById('toast-container');
+    const t=document.createElement('div'); t.className='toast';
+    t.style.setProperty('--tc',color);
+    t.innerHTML=`<div class="t-icon">${icon}</div><div class="t-body"><div class="t-title">${title}</div><div class="t-msg">${msg}</div></div><button class="t-close" onclick="this.closest('.toast').remove()">✕</button>`;
+    c.appendChild(t);
+    setTimeout(()=>{ t.classList.add('exiting'); setTimeout(()=>t.remove(),300) },duration);
+  }
+
+  const visitados = new Set();
+
+  function colorVar(a) {
+    const map = { red:'#ff6f6f', blue:'#5aa6ff', violet:'#9d8cff', gold:'#ffc54d', teal:'#22d3c5', orange:'#ff9b54', green:'#34e0a1' };
+    return map[a.color] || '#34e0a1';
+  }
+
+  function renderActivos() {
+    const grid = document.getElementById('activos-grid');
+    grid.innerHTML = '';
+    ACTIVOS.forEach((a, i) => {
+      const col = colorVar(a);
+      const card = document.createElement('div');
+      card.className = 'activo-card anim-rise';
+      card.style.animationDelay = (i * 0.07) + 's';
+      card.style.setProperty('--ac', col);
+      card.id = 'card-' + a.id;
+      card.innerHTML = `
+        <div class="ac-body">
+          <div class="ac-top">
+            <div class="ac-icon">${a.icono}</div>
+            <div>
+              <div class="ac-name">${a.nombre}</div>
+              <div class="ac-type">${a.tipo} · IP: ${a.ip}</div>
+            </div>
+          </div>
+          <div class="ac-specs">
+            <div class="ac-spec"><div class="lbl">Modelo</div><div class="val">${a.modelo}</div></div>
+            <div class="ac-spec"><div class="lbl">S.O.</div><div class="val">${a.os}</div></div>
+            <div class="ac-spec"><div class="lbl">Ubicación</div><div class="val">${a.ubicacion}</div></div>
+            <div class="ac-spec"><div class="lbl">Control ISO</div><div class="val">${a.iso.split(' — ')[0]}</div></div>
+          </div>
+          <div class="ac-vuln">
+            <div class="lbl">⚠ Vulnerabilidad principal</div>
+            <div class="val">${a.vuln}</div>
+          </div>
+          <div class="ac-footer">
+            <span class="riesgo riesgo-${a.riesgo.toLowerCase()}">${a.riesgo}</span>
+            <span class="ac-escenario">→ Escenario ${a.escenario}</span>
+            <button class="btn btn-sm" style="padding:5px 11px;font-size:11px">Ver detalle</button>
+          </div>
+        </div>
+      `;
+      card.addEventListener('click', () => openModal(a));
+      grid.appendChild(card);
+    });
+  }
+
+  function openModal(a) {
+    const col = colorVar(a);
+    visitados.add(a.id);
+    document.getElementById('activos-vistos').textContent = visitados.size;
+
+    const doc = document.getElementById('modal-content');
+    doc.innerHTML = `
+      <div class="modal-activo-header">
+        <div class="modal-activo-icon" style="--mac:${col}">${a.icono}</div>
+        <div>
+          <div class="modal-activo-title">${a.nombre}</div>
+          <div class="modal-activo-sub">${a.tipo} · ${a.ubicacion}</div>
+        </div>
+      </div>
+      <div class="modal-specs-grid">
+        <div class="ms-item"><div class="lbl">Modelo</div><div class="val">${a.modelo}</div></div>
+        <div class="ms-item"><div class="lbl">Sistema Operativo</div><div class="val">${a.os}</div></div>
+        <div class="ms-item"><div class="lbl">Dirección IP</div><div class="val" style="font-family:var(--mono)">${a.ip}</div></div>
+        <div class="ms-item"><div class="lbl">Riesgo</div><div class="val"><span class="riesgo riesgo-${a.riesgo.toLowerCase()}">${a.riesgo}</span></div></div>
+      </div>
+      <div class="ac-vuln" style="margin-bottom:16px">
+        <div class="lbl">⚠ Vulnerabilidad detectada</div>
+        <div class="val">${a.vuln}</div>
+      </div>
+      <div style="font-size:12px;color:var(--ink-dim);margin-bottom:16px;padding:10px 13px;background:rgba(255,111,111,.06);border:1px solid rgba(255,111,111,.18);border-radius:9px">
+        <strong style="color:var(--red)">Impacto potencial:</strong> ${a.impacto}
+      </div>
+      <div class="modal-detalles">
+        <div class="md-title">Hallazgos técnicos</div>
+        <ul>${a.detalles.map(d => `<li>${d}</li>`).join('')}</ul>
+      </div>
+      <div class="modal-iso">
+        <div class="lbl">Control ISO 27001 aplicable</div>
+        <div class="val">${a.iso}</div>
+      </div>
+      <div style="margin-top:16px;display:flex;gap:10px;justify-content:flex-end">
+        <button class="btn btn-sm" onclick="closeModal()">Cerrar</button>
+        <a href="simulador.html?esc=${a.escenario}" class="btn btn-primary btn-sm">Ver escenario ${a.escenario} →</a>
+      </div>
+    `;
+    document.getElementById('modal').classList.remove('hidden');
+
+    // Mark card as selected
+    document.querySelectorAll('.activo-card').forEach(c => c.classList.remove('selected'));
+    document.getElementById('card-' + a.id)?.classList.add('selected');
+    showToast(`${a.nombre}`, `Riesgo ${a.riesgo} · ${a.vuln}`, col, a.icono, 3500);
+  }
+
+  function closeModal() {
+    document.getElementById('modal').classList.add('hidden');
+  }
+
+  // ESC key
+  document.addEventListener('keydown', e => { if(e.key==='Escape') closeModal() });
+
+  renderActivos();
+</script>
+</body>
+</html>

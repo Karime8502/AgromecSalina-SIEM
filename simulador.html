@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador SIEM — AgromecSalina S.A.S.</title>
+<meta name="description" content="Dashboard SIEM interactivo: log de eventos en vivo, mapa geográfico de ataques, KPIs y escenarios de respuesta para AgromecSalina S.A.S.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<style>
+/* ── Layout principal ────────────────────────────────── */
+.sim-page { padding: 24px 0 80px }
+
+/* ── Selector de escenarios ──────────────────────────── */
+.scn-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 24px }
+.scn-card {
+  position: relative; border-radius: var(--r-sm); padding: 16px;
+  background: var(--panel); border: 1px solid var(--stroke);
+  cursor: pointer; transition: var(--transition); overflow: hidden;
+}
+.scn-card::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+  background: var(--sc, var(--green)); box-shadow: 0 0 14px var(--sc, var(--green));
+}
+.scn-card:hover { transform: translateY(-3px); border-color: var(--stroke-2) }
+.scn-card.active {
+  border-color: var(--sc, var(--green));
+  box-shadow: 0 0 0 1px var(--sc, var(--green)), 0 20px 38px -22px var(--sc, var(--green));
+}
+.scn-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px }
+.scn-ico { font-size: 22px }
+.scn-name { font-family: var(--display); font-weight: 600; font-size: 14px }
+.scn-desc { font-size: 11px; color: var(--ink-dim); line-height: 1.45 }
+.scn-tag {
+  margin-top: 10px; display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; padding: 4px 9px; border-radius: 999px;
+  background: rgba(255,255,255,.05); border: 1px solid var(--stroke);
+  color: var(--ink-dim);
+}
+.scn-tag .tdot { width: 5px; height: 5px; border-radius: 50%; background: var(--sc) }
+.scn-check {
+  position: absolute; top: 12px; right: 12px; width: 20px; height: 20px;
+  border-radius: 50%; display: grid; place-items: center; font-size: 10px;
+  border: 1px solid var(--stroke-2); color: var(--ink-mut); opacity: 0; transition: var(--transition);
+}
+.scn-card.active .scn-check { opacity:1; background: var(--sc); color: #06120d; border-color: var(--sc) }
+
+/* ── KPI row ─────────────────────────────────────────── */
+.kpi-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 24px }
+.kpi-card {
+  background: var(--panel); border: 1px solid var(--stroke);
+  border-radius: var(--r-sm); padding: 16px 18px;
+  position: relative; overflow: hidden; transition: var(--transition);
+}
+.kpi-card:hover { border-color: var(--stroke-2) }
+.kpi-card::after {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--kc, var(--blue));
+}
+.kpi-label { font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-mut); margin-bottom: 8px }
+.kpi-value { font-family: var(--display); font-weight: 700; font-size: 26px; color: var(--ink); line-height: 1; transition: var(--transition) }
+.kpi-unit  { font-size: 11px; color: var(--ink-mut); margin-left: 4px; font-weight: 400 }
+.kpi-sub   { font-size: 10.5px; color: var(--ink-mut); margin-top: 6px }
+.kpi-value.flash { animation: flash-kpi .4s ease }
+@keyframes flash-kpi { 0%,100%{color:var(--ink)} 50%{color:var(--kc,var(--blue))} }
+
+/* ── Stage (log + mapa) ──────────────────────────────── */
+.stage-hidden { display: none }
+.stage-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 20px }
+@media(max-width:900px){ .stage-grid { grid-template-columns: 1fr } }
+
+/* ── Log de eventos ──────────────────────────────────── */
+.log-panel {
+  background: var(--panel); border: 1px solid var(--stroke);
+  border-radius: var(--r); padding: 0; display: flex; flex-direction: column;
+  min-height: 360px;
+}
+.log-header {
+  padding: 14px 18px; border-bottom: 1px solid var(--stroke);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.log-header-l { display: flex; align-items: center; gap: 10px }
+.log-title { font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--green) }
+.log-count { font-family: var(--mono); font-size: 10px; background: rgba(52,224,161,.12); border: 1px solid rgba(52,224,161,.3); color: var(--green); padding: 2px 8px; border-radius: 999px }
+.log-body {
+  flex: 1; overflow-y: auto; padding: 12px;
+  display: flex; flex-direction: column; gap: 6px;
+  font-family: var(--mono); font-size: 11.5px;
+  min-height: 300px;
+}
+.log-entry {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 10px; border-radius: 7px;
+  border: 1px solid transparent;
+  animation: slideR .3s ease;
+  line-height: 1.5;
+}
+.log-entry:hover { background: rgba(255,255,255,.03) }
+.le-ts { color: var(--ink-mut); white-space: nowrap; font-size: 10.5px; margin-top: 1px }
+.le-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin-top: 4px }
+.le-msg { flex: 1; color: var(--ink); word-break: break-word }
+.le-ip  { color: var(--ink-mut); font-size: 10px; white-space: nowrap }
+.le-sta { white-space: nowrap }
+
+.log-entry.sev-5 { border-color: rgba(255,111,111,.2); background: rgba(255,111,111,.05) }
+.log-entry.sev-4 { border-color: rgba(255,155,84,.15);  background: rgba(255,155,84,.04) }
+.log-entry.sev-3 { border-color: rgba(255,197,77,.15);  background: rgba(255,197,77,.04) }
+.log-entry.sev-2 { border-color: rgba(90,166,255,.12);  background: rgba(90,166,255,.03) }
+.log-entry.sev-1 { border-color: rgba(255,255,255,.06) }
+.log-entry.sev-5 .le-dot { background:var(--red); box-shadow:0 0 8px var(--red) }
+.log-entry.sev-4 .le-dot { background:var(--orange); box-shadow:0 0 8px var(--orange) }
+.log-entry.sev-3 .le-dot { background:var(--gold); box-shadow:0 0 8px var(--gold) }
+.log-entry.sev-2 .le-dot { background:var(--blue); box-shadow:0 0 8px var(--blue) }
+.log-entry.sev-1 .le-dot { background:var(--ink-mut) }
+
+.log-placeholder {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; color: var(--ink-mut); font-size: 12px;
+  font-family: var(--sans);
+}
+.log-placeholder .lp-icon { font-size: 36px; opacity: .4 }
+
+/* ── Mapa ────────────────────────────────────────────── */
+.map-panel {
+  background: var(--panel); border: 1px solid var(--stroke);
+  border-radius: var(--r); padding: 0; display: flex; flex-direction: column;
+  min-height: 360px; overflow: hidden;
+}
+.map-header {
+  padding: 14px 18px; border-bottom: 1px solid var(--stroke);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.map-title { font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--blue) }
+.map-legend { display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 10px; color: var(--ink-mut) }
+.map-legend span { display: flex; align-items: center; gap: 5px }
+.map-wrap { flex: 1; position: relative; min-height: 300px }
+#map-canvas { width: 100%; height: 100%; display: block }
+.map-attack-label {
+  position: absolute; font-family: var(--mono); font-size: 10px; font-weight: 700;
+  white-space: nowrap; pointer-events: none;
+  padding: 4px 8px; border-radius: 6px;
+  background: rgba(7,10,16,.85); border: 1px solid var(--stroke-2);
+  transition: all .3s ease; opacity: 0;
+}
+.map-attack-label.show { opacity: 1 }
+.map-info-box {
+  position: absolute; bottom: 12px; left: 12px; right: 12px;
+  font-family: var(--mono); font-size: 10.5px; line-height: 1.5;
+  padding: 10px 12px; border-radius: 9px;
+  background: rgba(7,10,16,.88); border: 1px solid var(--stroke-2);
+  opacity: 0; transition: opacity .3s; pointer-events: none;
+}
+.map-info-box.show { opacity: 1 }
+
+/* ── Phase tracker ───────────────────────────────────── */
+.phase-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 20px }
+.phase {
+  border-radius: 10px; padding: 12px 14px;
+  border: 1px solid var(--stroke); background: rgba(255,255,255,.02);
+  transition: var(--transition); position: relative;
+}
+.phase .pn { font-family: var(--mono); font-size: 9px; font-weight: 700; color: var(--ink-mut); letter-spacing: .05em }
+.phase .pt { font-family: var(--display); font-weight: 600; font-size: 12.5px; margin-top: 3px }
+.phase .pd { font-size: 10px; color: var(--ink-mut); margin-top: 3px; line-height: 1.35 }
+.phase.active { border-color: var(--gold); background: rgba(255,197,77,.1); box-shadow: 0 0 0 1px rgba(255,197,77,.3), 0 0 20px -8px var(--gold-glow) }
+.phase.active .pn { color: var(--gold) } .phase.active .pt { color: #fff }
+.phase.done   { border-color: rgba(52,224,161,.4); background: rgba(52,224,161,.08) }
+.phase.done .pn { color: var(--green) } .phase.done .pt { color: var(--green) }
+.phase.done .pn::after { content: " ✓" }
+
+/* ── Narración ───────────────────────────────────────── */
+.narr-panel {
+  background: var(--panel); border: 1px solid var(--stroke);
+  border-radius: var(--r); padding: 20px; margin-bottom: 20px;
+  min-height: 110px; transition: var(--transition);
+}
+.narr-badge {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+  letter-spacing: .06em; text-transform: uppercase;
+  padding: 4px 11px; border-radius: 999px; margin-bottom: 10px;
+  color: var(--nc, var(--green));
+  background: color-mix(in srgb, var(--nc, var(--green)) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--nc, var(--green)) 36%, transparent);
+}
+.narr-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--nc, var(--green)); box-shadow: 0 0 8px var(--nc, var(--green)) }
+.narr-txt { font-size: 13.5px; line-height: 1.65; color: var(--ink) }
+.narr-txt.dim { color: var(--ink-dim) }
+
+/* ── Respuesta interactiva del usuario ───────────────── */
+.respuesta-panel {
+  background: rgba(255,197,77,.06); border: 1px solid rgba(255,197,77,.25);
+  border-radius: var(--r); padding: 20px; margin-bottom: 20px;
+  animation: rise .4s ease;
+}
+.respuesta-panel.hidden { display: none }
+.rp-question { font-family: var(--display); font-weight: 600; font-size: 15px; margin-bottom: 14px; color: var(--ink) }
+.rp-options { display: flex; flex-direction: column; gap: 9px }
+.rp-option {
+  display: flex; align-items: flex-start; gap: 12px;
+  background: rgba(255,255,255,.04); border: 1px solid var(--stroke);
+  border-radius: 10px; padding: 13px 15px; cursor: pointer;
+  transition: var(--transition); font-size: 13px; text-align: left;
+  color: var(--ink);
+}
+.rp-option:hover:not(:disabled) { border-color: var(--stroke-2); background: rgba(255,255,255,.07) }
+.rp-option:disabled { cursor: not-allowed; opacity: .6 }
+.rp-option.correct { border-color: rgba(52,224,161,.5); background: rgba(52,224,161,.1) }
+.rp-option.incorrect { border-color: rgba(255,111,111,.4); background: rgba(255,111,111,.07) }
+.rp-option .ro-letter {
+  width: 26px; height: 26px; border-radius: 8px; flex: none;
+  display: grid; place-items: center; font-family: var(--mono); font-size: 11px; font-weight: 700;
+  background: rgba(255,255,255,.07); border: 1px solid var(--stroke);
+  transition: var(--transition);
+}
+.rp-option.correct  .ro-letter { background: rgba(52,224,161,.2); border-color: var(--green); color: var(--green) }
+.rp-option.incorrect .ro-letter { background: rgba(255,111,111,.15); border-color: var(--red); color: var(--red) }
+.rp-feedback { margin-top: 12px; font-size: 12.5px; line-height: 1.55; padding: 10px 14px; border-radius: 8px; display: none }
+.rp-feedback.show-ok  { display: block; background: rgba(52,224,161,.1); border: 1px solid rgba(52,224,161,.3); color: var(--green) }
+.rp-feedback.show-bad { display: block; background: rgba(255,111,111,.1); border: 1px solid rgba(255,111,111,.3); color: var(--red) }
+
+/* ── Controles de simulación ─────────────────────────── */
+.ctrl-bar {
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  padding: 16px 20px; background: var(--panel);
+  border: 1px solid var(--stroke); border-radius: var(--r);
+  margin-bottom: 20px;
+}
+.ctrl-bar .cb-status {
+  flex: 1; display: flex; align-items: center; gap: 10px;
+  font-family: var(--mono); font-size: 11px; color: var(--ink-dim);
+}
+
+/* ── Progreso tiempo real ────────────────────────────── */
+.progress-bar-wrap { height: 3px; background: rgba(255,255,255,.07); border-radius: 999px; overflow: hidden; margin-top: 6px }
+.progress-bar { height: 100%; width: 0%; border-radius: 999px; transition: width .3s linear; background: linear-gradient(90deg, var(--green), var(--blue)) }
+
+/* ── Bottom nav ──────────────────────────────────────── */
+.bottom-nav {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+  background: linear-gradient(0deg,rgba(7,10,16,.97),rgba(7,10,16,.75));
+  border-top: 1px solid var(--stroke); backdrop-filter: blur(16px);
+  padding: 12px 0;
+}
+.bn-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap }
+.bn-kpi-quick { display: flex; gap: 16px; font-family: var(--mono); font-size: 11px; color: var(--ink-dim) }
+.bn-kpi-quick span b { color: var(--ink) }
+</style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <div class="wrap nav-inner">
+    <a href="index.html" class="nav-brand">
+      <div class="nav-glyph">🌾</div>
+      <div>
+        <div class="nav-title">AgromecSalina SIEM</div>
+        <div class="nav-sub">Simulador Pedagógico de Ciberseguridad</div>
+      </div>
+    </a>
+    <div class="nav-spacer"></div>
+    <div class="nav-steps">
+      <a href="index.html"     class="nav-step"><span class="sn">01</span> Empresa</a>
+      <a href="ficha.html"     class="nav-step"><span class="sn">02</span> Activos</a>
+      <a href="simulador.html" class="nav-step active"><span class="sn">03</span> SIEM</a>
+      <a href="reporte.html"   class="nav-step"><span class="sn">04</span> Reporte</a>
+    </div>
+    <div class="nav-clock" id="clock">00:00:00</div>
+  </div>
+</nav>
+
+<div class="wrap sim-page">
+
+  <!-- KPI row -->
+  <div class="kpi-row anim-rise" style="animation-delay:.05s">
+    <div class="kpi-card" style="--kc:var(--red)">
+      <div class="kpi-label">MTTD</div>
+      <div class="kpi-value" id="kpi-mttd">—<span class="kpi-unit"></span></div>
+      <div class="kpi-sub">Tiempo medio de detección</div>
+      <div class="progress-bar-wrap"><div class="progress-bar" id="pb-mttd" style="background:var(--red)"></div></div>
+    </div>
+    <div class="kpi-card" style="--kc:var(--gold)">
+      <div class="kpi-label">MTTR</div>
+      <div class="kpi-value" id="kpi-mttr">—<span class="kpi-unit"></span></div>
+      <div class="kpi-sub">Tiempo medio de resolución</div>
+      <div class="progress-bar-wrap"><div class="progress-bar" id="pb-mttr" style="background:var(--gold)"></div></div>
+    </div>
+    <div class="kpi-card" style="--kc:var(--green)">
+      <div class="kpi-label">Tasa de bloqueo</div>
+      <div class="kpi-value" id="kpi-block">—<span class="kpi-unit">%</span></div>
+      <div class="kpi-sub">Ataques contenidos</div>
+      <div class="progress-bar-wrap"><div class="progress-bar" id="pb-block" style="background:var(--green)"></div></div>
+    </div>
+    <div class="kpi-card" style="--kc:var(--blue)">
+      <div class="kpi-label">Vulnerabilidades</div>
+      <div class="kpi-value" id="kpi-vulns">6<span class="kpi-unit" id="kpi-patched">/6</span></div>
+      <div class="kpi-sub">Detectadas / parcheadas</div>
+      <div class="progress-bar-wrap"><div class="progress-bar" id="pb-vulns" style="width:0%;background:var(--blue)"></div></div>
+    </div>
+  </div>
+
+  <!-- Selector de escenarios -->
+  <div class="card-h" style="--accent:var(--violet);margin-bottom:12px">⚡ Selecciona un escenario de ataque</div>
+  <div class="scn-grid anim-rise" style="animation-delay:.1s" id="scn-grid"></div>
+
+  <!-- Control bar (oculto hasta selección) -->
+  <div class="ctrl-bar anim-rise stage-hidden" id="ctrl-bar">
+    <div class="cb-status">
+      <span class="dot-pulse off" id="ctrl-dot"></span>
+      <span id="ctrl-status">Listo — presiona Iniciar para comenzar</span>
+    </div>
+    <button class="btn btn-primary" id="btn-play" onclick="playScenario()">▶ Iniciar simulación</button>
+    <button class="btn" id="btn-reset" onclick="resetScenario()">↺ Reiniciar</button>
+    <button class="btn btn-sm" onclick="skipAll()">⏭ Ver completo</button>
+  </div>
+
+  <!-- Stage: log + mapa -->
+  <div class="stage-grid stage-hidden" id="stage-main">
+
+    <!-- Log de eventos -->
+    <div class="log-panel">
+      <div class="log-header">
+        <div class="log-header-l">
+          <span class="dot-pulse off" id="log-dot"></span>
+          <span class="log-title">Log SIEM — Eventos en vivo</span>
+        </div>
+        <span class="log-count" id="log-count">0 eventos</span>
+      </div>
+      <div class="log-body" id="log-body">
+        <div class="log-placeholder" id="log-placeholder">
+          <div class="lp-icon">📋</div>
+          <div>Inicia el escenario para ver los eventos</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mapa geográfico -->
+    <div class="map-panel">
+      <div class="map-header">
+        <span class="map-title">🗺 Mapa de Ataques — Origen</span>
+        <div class="map-legend">
+          <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red)"></span> Externo</span>
+          <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold)"></span> Interno</span>
+          <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green)"></span> Empresa</span>
+        </div>
+      </div>
+      <div class="map-wrap">
+        <canvas id="map-canvas"></canvas>
+        <div class="map-info-box" id="map-info"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Phase tracker (oculto hasta selección) -->
+  <div class="phase-row stage-hidden" id="phase-row" style="animation-delay:.15s">
+    <div class="phase" id="ph-0">
+      <div class="pn">FASE 01</div>
+      <div class="pt">Detección</div>
+      <div class="pd">SIEM identifica actividad anómala</div>
+    </div>
+    <div class="phase" id="ph-1">
+      <div class="pn">FASE 02</div>
+      <div class="pt">Confirmación</div>
+      <div class="pd">Analista valida el incidente</div>
+    </div>
+    <div class="phase" id="ph-2">
+      <div class="pn">FASE 03</div>
+      <div class="pt">Contención</div>
+      <div class="pd">Bloqueo y aislamiento del atacante</div>
+    </div>
+    <div class="phase" id="ph-3">
+      <div class="pn">FASE 04</div>
+      <div class="pt">Resolución</div>
+      <div class="pd">Incidente cerrado y lección aprendida</div>
+    </div>
+  </div>
+
+  <!-- Narración -->
+  <div class="narr-panel stage-hidden" id="narr-panel">
+    <div class="narr-badge" id="narr-badge"><span class="dot"></span> <span id="narr-badge-txt">Esperando escenario</span></div>
+    <div class="narr-txt dim" id="narr-txt">Selecciona un escenario arriba para ver la descripción del ataque.</div>
+  </div>
+
+  <!-- Respuesta interactiva -->
+  <div class="respuesta-panel hidden" id="respuesta-panel">
+    <div class="card-h" style="--accent:var(--gold);margin-bottom:12px">🎯 Tu turno — ¿Cómo respondes?</div>
+    <div class="rp-question" id="rp-question"></div>
+    <div class="rp-options" id="rp-options"></div>
+    <div class="rp-feedback" id="rp-feedback"></div>
+  </div>
+
+</div><!-- /wrap -->
+
+<!-- Bottom nav -->
+<div class="bottom-nav">
+  <div class="wrap bn-inner">
+    <div class="bn-kpi-quick">
+      <span>MTTD: <b id="bn-mttd">—</b></span>
+      <span>MTTR: <b id="bn-mttr">—</b></span>
+      <span>Bloqueo: <b id="bn-block">—</b></span>
+    </div>
+    <div style="display:flex;gap:10px">
+      <a href="ficha.html" class="btn btn-sm">← Activos</a>
+      <a href="reporte.html" class="btn btn-primary btn-sm" id="btn-reporte">Ver Reporte ISO →</a>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast-container"></div>
+
+<!-- Modal respuesta -->
+<div class="modal-overlay hidden" id="modal-fin" onclick="if(event.target===this)document.getElementById('modal-fin').classList.add('hidden')">
+  <div class="modal-box" style="text-align:center;max-width:480px">
+    <div style="font-size:52px;margin-bottom:16px" id="mf-icon">✅</div>
+    <h2 style="font-family:var(--display);font-weight:700;font-size:22px;margin-bottom:8px" id="mf-title">Incidente resuelto</h2>
+    <p style="font-size:13px;color:var(--ink-dim);line-height:1.6;margin-bottom:20px" id="mf-msg"></p>
+    <div style="display:flex;gap:10px;justify-content:center">
+      <button class="btn" onclick="document.getElementById('modal-fin').classList.add('hidden')">Cerrar</button>
+      <a href="reporte.html" class="btn btn-primary">Ver Reporte ISO 27001 →</a>
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script>
+/* ── Reloj ─────────────────────────────────────────── */
+function tick(){ document.getElementById('clock').textContent = new Date().toTimeString().slice(0,8) }
+tick(); setInterval(tick,1000);
+
+/* ── Toast ─────────────────────────────────────────── */
+function showToast(title,msg,color='var(--green)',icon='🛡️',duration=4000){
+  const c=document.getElementById('toast-container');
+  const t=document.createElement('div'); t.className='toast';
+  t.style.setProperty('--tc',color);
+  t.innerHTML=`<div class="t-icon">${icon}</div><div class="t-body"><div class="t-title">${title}</div><div class="t-msg">${msg}</div></div><button class="t-close" onclick="this.closest('.toast').remove()">✕</button>`;
+  c.appendChild(t);
+  setTimeout(()=>{ t.classList.add('exiting'); setTimeout(()=>t.remove(),300) },duration);
+}
+
+/* ── Estado global ─────────────────────────────────── */
+let activeEsc    = null;
+let simRunning   = false;
+let simTimers    = [];
+let eventIdx     = 0;
+let logCount     = 0;
+let respuestaHecha = false;
+let simCompleted = false;
+
+/* ── Color map ─────────────────────────────────────── */
+const COL_MAP = {
+  red:'#ff6f6f', gold:'#ffc54d', violet:'#9d8cff',
+  blue:'#5aa6ff', teal:'#22d3c5', orange:'#ff9b54', green:'#34e0a1'
+};
+
+/* ── Render escenarios ─────────────────────────────── */
+function renderScenarios(){
+  const g = document.getElementById('scn-grid');
+  g.innerHTML='';
+  ESCENARIOS.forEach(e=>{
+    const col = COL_MAP[e.color]||'#34e0a1';
+    const d   = document.createElement('div');
+    d.className='scn-card'; d.id='scn-'+e.id;
+    d.style.setProperty('--sc',col);
+    d.innerHTML=`
+      <div class="scn-check">✓</div>
+      <div class="scn-top">
+        <div class="scn-ico">${e.icono}</div>
+        <div class="scn-name">${e.titulo}</div>
+      </div>
+      <div class="scn-desc">${e.descripcion.slice(0,100)}…</div>
+      <div class="scn-tag"><span class="tdot"></span>${e.tecnica}</div>
+    `;
+    d.addEventListener('click', ()=>selectScenario(e));
+    g.appendChild(d);
+  });
+}
+
+/* ── Selección de escenario ────────────────────────── */
+function selectScenario(esc){
+  if(simRunning) return;
+  activeEsc=esc; respuestaHecha=false; simCompleted=false;
+  const col=COL_MAP[esc.color]||'#34e0a1';
+
+  // Highlight card
+  document.querySelectorAll('.scn-card').forEach(c=>c.classList.remove('active'));
+  document.getElementById('scn-'+esc.id).classList.add('active');
+
+  // Show panels
+  ['ctrl-bar','stage-main','phase-row','narr-panel'].forEach(id=>{
+    const el=document.getElementById(id);
+    el.classList.remove('stage-hidden');
+    el.classList.add('anim-rise');
+  });
+
+  // Reset log
+  resetLog();
+
+  // Set narración
+  setNarr(esc.titulo, esc.descripcion, col, 'esc-badge');
+  document.getElementById('narr-badge-txt').textContent='Escenario '+esc.id+' — '+esc.tecnica;
+  document.getElementById('narr-panel').style.setProperty('--nc',col);
+
+  // Reset phases
+  resetPhases();
+
+  // Reset KPIs
+  updateKPIs(null);
+
+  // Reset mapa
+  drawMap(null);
+
+  // Reset respuesta
+  document.getElementById('respuesta-panel').classList.add('hidden');
+  document.getElementById('rp-feedback').className='rp-feedback';
+
+  // Ctrl dot
+  setCtrlStatus('Listo — presiona Iniciar', 'off');
+  document.getElementById('btn-play').disabled=false;
+
+  showToast('Escenario '+esc.id+' cargado',esc.titulo,col,esc.icono);
+}
+
+function setNarr(badge,txt,col,_){
+  document.getElementById('narr-badge-txt').textContent=badge;
+  document.getElementById('narr-panel').style.setProperty('--nc',col||'var(--green)');
+  const nt=document.getElementById('narr-txt');
+  nt.textContent=txt; nt.className='narr-txt';
+}
+
+/* ── Reproducir escenario ──────────────────────────── */
+function playScenario(){
+  if(!activeEsc||simRunning) return;
+  simRunning=true;
+  document.getElementById('btn-play').disabled=true;
+  setCtrlStatus('Simulando…','red');
+  document.getElementById('log-dot').className='dot-pulse red';
+
+  const eventos=activeEsc.eventos;
+  const col=COL_MAP[activeEsc.color]||'#34e0a1';
+  let phaseStep=0;
+  let needsRespuesta=true;
+
+  // Phase sequence
+  const phaseMap=[0,0,1,2,3];
+
+  eventos.forEach((ev,i)=>{
+    const tid=setTimeout(()=>{
+      // Log entry
+      addLogEntry(ev, activeEsc);
+
+      // Phase update
+      const ph=Math.min(phaseMap[i]||Math.floor(i*(4/eventos.length)), 3);
+      setPhase(ph);
+
+      // Map update
+      if(i>=1) drawMap(activeEsc, ev.sev>=3);
+
+      // Narración dinámica
+      const msgs=[
+        'Sistema en monitoreo activo — tráfico analizado en tiempo real.',
+        'Anomalía detectada — SIEM ha activado alerta. Analizando patrón…',
+        'Incidente confirmado — activando protocolo de respuesta.',
+        'Conteniendo la amenaza — bloqueo en curso…',
+        'Incidente resuelto — lección aprendida registrada.',
+        'Análisis post-incidente completado. Remediación recomendada.'
+      ];
+      document.getElementById('narr-txt').textContent = msgs[Math.min(i,msgs.length-1)];
+      document.getElementById('narr-txt').className='narr-txt';
+
+      // KPI en vivo
+      const pct=(i+1)/eventos.length;
+      const kf=activeEsc.kpiFinal;
+      if(i>=1) liveKPI(kf, pct, i, eventos.length);
+
+      // Acción del usuario en el evento 'confirm'
+      if(ev.accion && needsRespuesta && i===2){
+        needsRespuesta=false;
+        setTimeout(()=>showRespuesta(activeEsc),500);
+      }
+
+      // Fin
+      if(i===eventos.length-1){
+        setTimeout(()=>endScenario(activeEsc),600);
+      }
+    }, ev.t);
+    simTimers.push(tid);
+  });
+}
+
+/* ── Respuesta interactiva ─────────────────────────── */
+function showRespuesta(esc){
+  if(respuestaHecha) return;
+  const rp=esc.respuestaUsuario;
+  const panel=document.getElementById('respuesta-panel');
+  panel.classList.remove('hidden');
+  document.getElementById('rp-question').textContent=rp.pregunta;
+  const letters=['A','B','C'];
+  document.getElementById('rp-options').innerHTML=rp.opciones.map((o,i)=>`
+    <button class="rp-option" id="rpo-${i}" onclick="responder(${i})">
+      <span class="ro-letter">${letters[i]}</span>
+      <span>${o.texto}</span>
+    </button>
+  `).join('');
+  document.getElementById('rp-feedback').className='rp-feedback';
+  panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+  showToast('¡Toma una decisión!', rp.pregunta.slice(0,60)+'…','var(--gold)','🎯',6000);
+}
+
+function responder(idx){
+  if(respuestaHecha) return;
+  respuestaHecha=true;
+  const esc=activeEsc;
+  const op=esc.respuestaUsuario.opciones[idx];
+  const col=COL_MAP[esc.color]||'#34e0a1';
+
+  document.querySelectorAll('.rp-option').forEach((b,i)=>{
+    b.disabled=true;
+    if(i===idx){
+      b.classList.add(op.correcta?'correct':'incorrect');
+    }
+    if(esc.respuestaUsuario.opciones[i].correcta && i!==idx){
+      b.classList.add('correct');
+    }
+  });
+
+  const fb=document.getElementById('rp-feedback');
+  fb.textContent=op.retroalimentacion;
+  fb.className='rp-feedback '+(op.correcta?'show-ok':'show-bad');
+
+  showToast(
+    op.correcta?'¡Decisión correcta!':'Decisión incorrecta',
+    op.retroalimentacion,
+    op.correcta?'var(--green)':'var(--red)',
+    op.correcta?'✅':'❌',
+    5000
+  );
+}
+
+/* ── Fin de escenario ──────────────────────────────── */
+function endScenario(esc){
+  simRunning=false; simCompleted=true;
+  setCtrlStatus('Escenario completado ✓','green');
+  document.getElementById('log-dot').className='dot-pulse';
+  setPhase(3,'done');
+
+  // KPIs finales
+  const kf=esc.kpiFinal;
+  animateKPI('kpi-mttd', kf.mttd+'s ', 'kpi-mttd', 'pb-mttd', Math.min(kf.mttd/600*100,100));
+  animateKPI('kpi-mttr', kf.mttr+'s ', 'kpi-mttr', 'pb-mttr', Math.min(kf.mttr/1200*100,100));
+  animateKPI('kpi-block', kf.block+'', 'kpi-block', 'pb-block', kf.block);
+  updateVulnKPI(kf.patched);
+
+  // Modal fin
+  setTimeout(()=>{
+    document.getElementById('mf-icon').textContent='🛡️';
+    document.getElementById('mf-title').textContent='Escenario '+esc.id+' completado';
+    document.getElementById('mf-msg').innerHTML=
+      `<strong style="color:var(--ink)">${esc.titulo}</strong><br><br>`+
+      `MTTD: <strong style="color:var(--gold)">${kf.mttd}s</strong> · `+
+      `MTTR: <strong style="color:var(--gold)">${kf.mttr}s</strong> · `+
+      `Bloqueo: <strong style="color:var(--green)">${kf.block}%</strong><br><br>`+
+      `Enseñanza clave: ${esc.descripcion.split('.').slice(-2).join('.')}`;
+    document.getElementById('modal-fin').classList.remove('hidden');
+  }, 1200);
+
+  showToast('Escenario '+esc.id+' resuelto','Revisa el reporte ISO 27001','var(--green)','🏆');
+}
+
+/* ── Helpers ───────────────────────────────────────── */
+function addLogEntry(ev, esc){
+  const placeholder=document.getElementById('log-placeholder');
+  if(placeholder) placeholder.remove();
+  logCount++;
+  document.getElementById('log-count').textContent=logCount+' evento'+(logCount!==1?'s':'');
+
+  const now=new Date(); const ts=now.toTimeString().slice(0,8);
+  const colMap={'MONITOR':'var(--blue)','ALERTA':'var(--gold)','SOSPECHOSO':'var(--gold)','CRÍTICO':'var(--red)','BLOQUEADO':'var(--red)','CONTENIDO':'var(--orange)','RESUELTO':'var(--green)'};
+  const bgCol=colMap[ev.estado]||'var(--ink-mut)';
+
+  const entry=document.createElement('div');
+  entry.className=`log-entry sev-${ev.sev}`;
+  entry.innerHTML=`
+    <span class="le-ts">${ts}</span>
+    <span class="le-dot"></span>
+    <span class="le-msg">${ev.msg}</span>
+    <span class="le-ip">${ev.ip}</span>
+    <span class="le-sta"><span class="sta" style="background:color-mix(in srgb,${bgCol} 13%,transparent);color:${bgCol};border:1px solid color-mix(in srgb,${bgCol} 35%,transparent)">${ev.estado}</span></span>
+  `;
+  const lb=document.getElementById('log-body');
+  lb.appendChild(entry);
+  lb.scrollTop=lb.scrollHeight;
+}
+
+function setPhase(idx, forceDone=false){
+  for(let i=0;i<4;i++){
+    const ph=document.getElementById('ph-'+i);
+    if(i<idx){ ph.className='phase done' }
+    else if(i===idx){ ph.className=forceDone?'phase done':'phase active' }
+    else { ph.className='phase' }
+  }
+}
+
+function resetPhases(){
+  for(let i=0;i<4;i++) document.getElementById('ph-'+i).className='phase';
+}
+
+function resetLog(){
+  logCount=0;
+  document.getElementById('log-count').textContent='0 eventos';
+  const lb=document.getElementById('log-body');
+  lb.innerHTML='<div class="log-placeholder" id="log-placeholder"><div class="lp-icon">📋</div><div>Inicia el escenario para ver los eventos</div></div>';
+}
+
+function resetScenario(){
+  simTimers.forEach(clearTimeout); simTimers=[];
+  simRunning=false; respuestaHecha=false; simCompleted=false;
+  resetLog(); resetPhases();
+  updateKPIs(null); drawMap(null);
+  document.getElementById('respuesta-panel').classList.add('hidden');
+  document.getElementById('btn-play').disabled=false;
+  setCtrlStatus('Reiniciado — presiona Iniciar','off');
+  document.getElementById('log-dot').className='dot-pulse off';
+}
+
+function skipAll(){
+  simTimers.forEach(clearTimeout); simTimers=[];
+  simRunning=false;
+  if(!activeEsc) return;
+  resetLog(); resetPhases();
+  activeEsc.eventos.forEach(ev=>addLogEntry(ev,activeEsc));
+  setPhase(3,'done');
+  updateKPIs(activeEsc.kpiFinal);
+  drawMap(activeEsc, true);
+  showRespuesta(activeEsc);
+  setCtrlStatus('Escenario completado ✓','green');
+}
+
+function setCtrlStatus(msg, dotClass){
+  document.getElementById('ctrl-status').textContent=msg;
+  document.getElementById('ctrl-dot').className='dot-pulse '+(dotClass||'off');
+}
+
+function updateKPIs(kf){
+  if(!kf){
+    ['kpi-mttd','kpi-mttr','kpi-block'].forEach(id=>{
+      document.getElementById(id).childNodes[0].textContent='—';
+    });
+    ['pb-mttd','pb-mttr','pb-block','pb-vulns'].forEach(id=>{
+      document.getElementById(id).style.width='0%';
+    });
+    document.getElementById('kpi-patched').textContent='/6';
+    document.getElementById('bn-mttd').textContent='—';
+    document.getElementById('bn-mttr').textContent='—';
+    document.getElementById('bn-block').textContent='—';
+    return;
+  }
+  document.getElementById('kpi-mttd').childNodes[0].textContent=kf.mttd+'s ';
+  document.getElementById('kpi-mttr').childNodes[0].textContent=kf.mttr+'s ';
+  document.getElementById('kpi-block').childNodes[0].textContent=kf.block+'';
+  document.getElementById('pb-mttd').style.width=Math.min(kf.mttd/600*100,100)+'%';
+  document.getElementById('pb-mttr').style.width=Math.min(kf.mttr/1200*100,100)+'%';
+  document.getElementById('pb-block').style.width=kf.block+'%';
+  updateVulnKPI(kf.patched);
+  document.getElementById('bn-mttd').textContent=kf.mttd+'s';
+  document.getElementById('bn-mttr').textContent=kf.mttr+'s';
+  document.getElementById('bn-block').textContent=kf.block+'%';
+}
+
+function liveKPI(kf, pct, i, total){
+  const m_mttd=Math.round(kf.mttd*Math.min(pct*1.2,1));
+  const m_mttr=Math.round(kf.mttr*Math.min(pct*0.8,0.9));
+  const m_block=Math.round(kf.block*Math.min(pct*1.1,1));
+  animateKPI('kpi-mttd', m_mttd+'s ', null, 'pb-mttd', Math.min(m_mttd/600*100,100));
+  animateKPI('kpi-mttr', m_mttr+'s ', null, 'pb-mttr', Math.min(m_mttr/1200*100,100));
+  animateKPI('kpi-block', m_block+'', null, 'pb-block', m_block);
+  document.getElementById('bn-mttd').textContent=m_mttd+'s';
+  document.getElementById('bn-mttr').textContent=m_mttr+'s';
+  document.getElementById('bn-block').textContent=m_block+'%';
+}
+
+function animateKPI(id, val, _id2, pbId, pct){
+  const el=document.getElementById(id);
+  el.childNodes[0].textContent=val;
+  el.classList.add('flash');
+  setTimeout(()=>el.classList.remove('flash'),400);
+  if(pbId) document.getElementById(pbId).style.width=pct+'%';
+}
+
+function updateVulnKPI(patched){
+  document.getElementById('kpi-patched').textContent='/'+patched;
+  document.getElementById('pb-vulns').style.width=(patched/6*100)+'%';
+}
+
+/* ── Mapa SVG/Canvas ───────────────────────────────── */
+const MAP_W=600; const MAP_H=420;
+
+// Colombia path (simplificado, normalizado 0-1)
+const COLOMBIA_PATH=[
+  [0.42,0.05],[0.50,0.03],[0.60,0.08],[0.68,0.13],[0.72,0.18],
+  [0.75,0.25],[0.78,0.32],[0.80,0.40],[0.82,0.50],[0.80,0.58],
+  [0.78,0.62],[0.85,0.68],[0.88,0.76],[0.82,0.82],[0.75,0.88],
+  [0.68,0.92],[0.58,0.95],[0.48,0.93],[0.38,0.90],[0.28,0.85],
+  [0.20,0.80],[0.15,0.72],[0.12,0.62],[0.10,0.52],[0.12,0.42],
+  [0.15,0.32],[0.18,0.22],[0.22,0.15],[0.28,0.10],[0.35,0.06],
+  [0.42,0.05]
+];
+
+// Coordenadas geográficas → posición canvas
+// Colombia bounding box: lat 12.5 a -4.5, lng -79 a -66
+function geoToCanvas(lat, lng, w, h){
+  const minLat=-4.5, maxLat=12.5, minLng=-80, maxLng=-66;
+  const x=((lng-minLng)/(maxLng-minLng))*(w*0.55)+(w*0.1);
+  const y=((maxLat-lat)/(maxLat-minLat))*(h*0.75)+(h*0.1);
+  return {x, y};
+}
+
+function drawMap(esc, showAttack=false){
+  const canvas=document.getElementById('map-canvas');
+  const wrap=canvas.parentElement;
+  canvas.width=wrap.clientWidth||500;
+  canvas.height=wrap.clientHeight||340;
+  const W=canvas.width, H=canvas.height;
+  const ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+
+  // Fondo
+  ctx.fillStyle='rgba(10,14,22,0.6)';
+  ctx.fillRect(0,0,W,H);
+
+  // Grid sutil
+  ctx.strokeStyle='rgba(255,255,255,0.03)';
+  ctx.lineWidth=1;
+  for(let x=0;x<W;x+=40){ ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke() }
+  for(let y=0;y<H;y+=40){ ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke() }
+
+  // Colombia shape
+  const scaleX=W/MAP_W; const scaleY=H/MAP_H;
+  ctx.beginPath();
+  COLOMBIA_PATH.forEach(([nx,ny],i)=>{
+    const x=nx*W; const y=ny*H;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.closePath();
+  ctx.fillStyle='rgba(52,224,161,0.07)';
+  ctx.fill();
+  ctx.strokeStyle='rgba(52,224,161,0.25)';
+  ctx.lineWidth=1.5;
+  ctx.stroke();
+
+  // Punto empresa (La Salina)
+  const emp=geoToCanvas(6.0014,-72.6,W,H);
+  drawPulsingDot(ctx, emp.x, emp.y, '#34e0a1', 6, 'AgromecSalina\nLa Salina, Casanare');
+
+  // Punto de ataque
+  if(esc && showAttack){
+    const origin=esc.origen;
+    let ax, ay;
+    if(origin.fuera){
+      // Fuera de Colombia — zona derecha del canvas
+      ax=W*0.88; ay=H*0.38;
+    } else {
+      const pos=geoToCanvas(origin.lat, -origin.lng, W, H);
+      ax=pos.x; ay=pos.y;
+    }
+    const acol=origin.fuera?'#9d8cff':'#ff6f6f';
+    drawPulsingDot(ctx,ax,ay,acol,8,origin.ciudad);
+
+    // Línea de ataque
+    drawAttackLine(ctx, ax, ay, emp.x, emp.y, acol);
+
+    // Info box
+    const info=document.getElementById('map-info');
+    info.innerHTML=`<span style="color:${acol}">▶ ${origin.ciudad}</span> → AgromecSalina (La Salina)<br>IP: ${esc.eventos[1]?.ip||'–'} · ${origin.fuera?'Internacional':'Nacional'}`;
+    info.classList.add('show');
+  } else {
+    document.getElementById('map-info').classList.remove('show');
+  }
+
+  // Labels Colombia
+  ctx.fillStyle='rgba(90,166,255,0.6)';
+  ctx.font='bold 9px JetBrains Mono, monospace';
+  ctx.fillText('COLOMBIA',W*0.38,H*0.5);
+  ctx.fillStyle='rgba(255,255,255,0.12)';
+  ctx.font='8px JetBrains Mono, monospace';
+  ctx.fillText('Bogotá',geoToCanvas(4.7,-74.07,W,H).x-10,geoToCanvas(4.7,-74.07,W,H).y);
+  ctx.fillText('Casanare',geoToCanvas(5.5,-72,W,H).x-15,geoToCanvas(5.5,-72,W,H).y);
+  if(esc&&esc.origen.fuera){
+    ctx.fillStyle='rgba(157,140,255,0.5)';
+    ctx.font='bold 8px JetBrains Mono, monospace';
+    ctx.fillText('EE.UU.',W*0.82,H*0.32);
+  }
+}
+
+function drawPulsingDot(ctx,x,y,color,r,label){
+  // Halo
+  const gradient=ctx.createRadialGradient(x,y,0,x,y,r*3);
+  gradient.addColorStop(0,color+'66');
+  gradient.addColorStop(1,'transparent');
+  ctx.fillStyle=gradient;
+  ctx.beginPath();ctx.arc(x,y,r*3,0,Math.PI*2);ctx.fill();
+  // Dot
+  ctx.fillStyle=color;
+  ctx.shadowColor=color; ctx.shadowBlur=12;
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  ctx.shadowBlur=0;
+  // Label
+  if(label){
+    ctx.fillStyle='rgba(255,255,255,0.75)';
+    ctx.font='bold 9px Manrope, sans-serif';
+    const lines=label.split('\n');
+    lines.forEach((l,i)=>ctx.fillText(l,x+r+5,y+4+i*12));
+  }
+}
+
+function drawAttackLine(ctx,x1,y1,x2,y2,color){
+  // Línea curva roja animada
+  const mx=(x1+x2)/2, my=Math.min(y1,y2)-60;
+  ctx.beginPath();
+  ctx.moveTo(x1,y1);
+  ctx.quadraticCurveTo(mx,my,x2,y2);
+  ctx.strokeStyle=color+'99';
+  ctx.lineWidth=1.5;
+  ctx.setLineDash([6,4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Flecha
+  const angle=Math.atan2(y2-my,x2-mx);
+  const ar=8;
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-ar*Math.cos(angle-0.4),y2-ar*Math.sin(angle-0.4));
+  ctx.lineTo(x2-ar*Math.cos(angle+0.4),y2-ar*Math.sin(angle+0.4));
+  ctx.closePath();ctx.fill();
+}
+
+/* ── URL param: cargar escenario desde ficha.html ── */
+function initFromURL(){
+  const params=new URLSearchParams(window.location.search);
+  const esc=params.get('esc');
+  if(esc){
+    const e=getEscenario(parseInt(esc));
+    if(e) setTimeout(()=>selectScenario(e),300);
+  }
+}
+
+/* ── Init ──────────────────────────────────────────── */
+renderScenarios();
+drawMap(null);
+initFromURL();
+
+// Resize map on window resize
+window.addEventListener('resize',()=>drawMap(activeEsc, simRunning||simCompleted));
+</script>
+</body>
+</html>
